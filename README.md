@@ -6,7 +6,10 @@ Całe „Bad Apple!!” jako animacja ASCII z muzyką, uruchamiane jedną komend
 badapple
 ```
 
-Komenda otwiera **nowe pełnoekranowe okno terminala** i rozpoczyna odtwarzanie.
+Komenda odtwarza animację **w bieżącym oknie terminala, na tym samym monitorze**.
+Automatycznie **maksymalizuje to okno z ramkami i paskiem tytułu**.
+Na GNOME Wayland wymaga dołączonego dodatku opisanego poniżej.
+Osobne okno otwiera się wyłącznie po podaniu `--new-window`.
 Pakiet zawiera **6572 klatki, 30 FPS i 219,094 s muzyki**. Działa offline po
 zainstalowaniu zależności. Nie pobiera filmu podczas uruchamiania.
 
@@ -16,20 +19,20 @@ a odtwarzacz przywraca kursor i ekran terminala.
 ## Linux — instalacja z GitHuba
 
 Wymagany jest Python 3.10+ i FFmpeg z programem `ffplay`. Dla automatycznego
-pełnego ekranu zainstaluj też terminal z listy poniżej. Sam program nie ma
+maksymalizowania bieżącego okna w X11 zainstaluj także `wmctrl` i `xprop`. Sam program nie ma
 dodatkowych zależności Pythona i nie wymaga `pip` ani `sudo` do instalacji.
 
 Ubuntu / Debian:
 
 ```bash
 sudo apt update
-sudo apt install python3 ffmpeg git xterm
+sudo apt install python3 ffmpeg git wmctrl x11-utils
 ```
 
 Arch / EndeavourOS / Manjaro:
 
 ```bash
-sudo pacman -S --needed python ffmpeg git xterm
+sudo pacman -S --needed python ffmpeg git wmctrl xorg-xprop
 ```
 
 Pobierz projekt i zainstaluj:
@@ -57,11 +60,45 @@ export PATH="$HOME/.local/bin:$PATH"
 
 W Fish użyj `fish_add_path ~/.local/bin`.
 
-Pełny ekran obsługują: GNOME Terminal, Konsole, Kitty, Alacritty i XTerm.
-Program wybiera pierwszy dostępny w tej kolejności. XTerm działa także przez
-XWayland, jeżeli ustawiona jest zmienna `DISPLAY`. GNOME Console (`kgx`) nie
-udostępnia odpowiedniej opcji uruchamiania — zainstaluj np. `xterm`.
-W konsoli tekstowej Linuksa (`TERM=linux`) odtwarzanie odbywa się bez nowego okna.
+W X11 program używa identyfikatora bieżącego terminala i `wmctrl`, aby włączyć
+maksymalizację w pionie i poziomie. Okno pozostaje zmaksymalizowane po zakończeniu
+animacji. Program nie przenosi go między monitorami ani nie ukrywa dekoracji.
+
+### GNOME Console / GNOME Terminal na Waylandzie
+
+Na GNOME Shell 45–51 zwykłe `bash install.sh` instaluje także mały dodatek
+**Bad Apple — maximize terminal**. Po pierwszej instalacji lub aktualizacji
+dodatku **wyloguj się i zaloguj ponownie**. Następnie wystarczy `badapple`:
+terminal sam się zmaksymalizuje na swoim monitorze i zacznie animację.
+
+Jeśli wcześniej zainstalowano odtwarzacz bez dodatku, doinstaluj go:
+
+```bash
+badapple --setup-gnome
+```
+
+Dodatek trafia do `~/.local/share/gnome-shell/extensions/badapple-maximize@badappleterminal`.
+Odtwarzacz na chwilę oznacza tytuł swojego okna losowym identyfikatorem, a dodatek
+maksymalizuje wyłącznie terminal z pasującym oznaczeniem. Potem przywracany jest
+tytuł. Nie używa `org.gnome.Shell.Eval` i nie zmienia ustawień innych dodatków.
+GNOME ładuje nowy kod dodatków przy restarcie powłoki; na Waylandzie wymaga to
+[ponownego zalogowania](https://gjs.guide/extensions/development/debugging.html#restarting-gnome-shell).
+
+Jeśli dodatki użytkownika są globalnie wyłączone, włącz je w aplikacji
+Rozszerzenia. Ręczne włączenie tego dodatku:
+
+```bash
+gnome-extensions enable badapple-maximize@badappleterminal
+```
+
+Instalacja z własnym `--prefix` nie zmienia ustawień pulpitu. W tym wariancie
+uruchom osobno `badapple --setup-gnome`. Opcja instalatora
+`--skip-gnome-extension` pozwala pominąć dodatek. Na innych pulpitach Waylanda
+bez dostępnego mechanizmu sterowania oknami program zachowuje bieżący rozmiar
+i wyświetla informację. Przez SSH i w tmux/screen również nie zmienia rozmiaru.
+
+Opcja `--new-window` otwiera osobne zmaksymalizowane okno. Tylko w tym opcjonalnym
+trybie monitor wybiera pulpit.
 
 ## Windows 10 / 11 — PowerShell
 
@@ -98,9 +135,15 @@ badapple
 
 Komenda działa zarówno w PowerShellu, jak i `cmd.exe`. Instalacja znajduje się
 w `%LOCALAPPDATA%\BadAppleTerminal`; instalator dodaje jej katalog `bin` do
-`PATH` użytkownika. Do pełnego ekranu używany jest
-[tryb `wt -w new -F` Windows Terminal](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments).
-Sama maksymalizacja okna nie jest traktowana jako pełny ekran.
+`PATH` użytkownika. Animacja działa w bieżącym oknie, które program maksymalizuje
+przez [Windows API](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindowasync).
+Ramki i pasek tytułu pozostają widoczne. Program identyfikuje własną konsolę;
+w Windows Terminal chwilowo oznacza tytuł aktywnej karty losowym identyfikatorem.
+Jeśli profil Windows Terminal blokuje zmiany tytułu (`suppressApplicationTitle`),
+wyłącz tę opcję albo zmaksymalizuj okno ręcznie. Program nie wysyła globalnych klawiszy.
+Opcjonalne `badapple --new-window` korzysta z
+[trybu `wt -w new -M`](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments)
+i otwiera osobne okno.
 
 Identyfikatory pakietów są dostępne w oficjalnym katalogu Microsoft WinGet:
 [Python](https://github.com/microsoft/winget-pkgs/tree/master/manifests/p/Python/Python/3/13),
@@ -110,7 +153,9 @@ Identyfikatory pakietów są dostępne w oficjalnym katalogu Microsoft WinGet:
 ## Opcje i rozwiązywanie problemów
 
 ```bash
-badapple --no-fullscreen       # bieżący terminal, także SSH / tmux
+badapple --no-maximize         # bieżące okno bez zmieniania jego rozmiaru
+badapple --new-window          # opcjonalne osobne zmaksymalizowane okno
+badapple --setup-gnome         # dodatek do automatycznej maksymalizacji GNOME Wayland
 badapple --mute                # bez dźwięku
 badapple --volume 50           # głośność 0–100
 badapple --seconds 5           # krótka próba instalacji
@@ -118,6 +163,8 @@ badapple --offset -0.10        # opóźnienie obrazu o 100 ms
 badapple --check               # integralność klatek i MP3, obecność ffplay
 badapple --help
 ```
+
+Stare `--no-fullscreen` pozostaje aliasem `--no-maximize`.
 
 ASCII jest skalowane do rozmiaru okna z zachowaniem proporcji dla czcionki
 o szerokości znaku równej połowie jego wysokości. Użyj czcionki monospace.
@@ -130,13 +177,13 @@ Przy spowolnieniu terminala pomijane są przeterminowane klatki, dzięki czemu
 obraz nie gromadzi opóźnienia. Zegar jest interpolowany między raportami.
 Opóźnienie urządzenia audio, np. słuchawek Bluetooth, można skorygować `--offset`.
 
-Jeśli nowe okno szybko się zamyka, wykonaj `badapple --no-fullscreen`, aby
-zobaczyć błąd. Brak `ffplay` oznacza niekompletną instalację FFmpeg lub brak
+Jeśli okno uruchomione przez `--new-window` szybko się zamyka, wykonaj zwykłe
+`badapple`, aby zobaczyć błąd w bieżącym terminalu. Brak `ffplay` oznacza niekompletną instalację FFmpeg lub brak
 jego katalogu w `PATH`. `--check` nie sprawdza głośników ani pulpitu; próbą
 odtwarzania jest `badapple --seconds 5`.
 
-Na Windowsie musi działać `wt.exe`, a na Linuksie terminal musi mieć dostęp
-do sesji graficznej. Przez SSH lub w środowisku bez pulpitu użyj `--no-fullscreen`.
+Tylko opcja `--new-window` wymaga `wt.exe` na Windowsie albo dodatkowego
+emulatora terminala z dostępem do sesji graficznej na Linuksie.
 
 ## Ekstrakcja filmu i MP3 / ponowne generowanie ASCII
 
@@ -172,26 +219,36 @@ Wymaga `git`, [GitHub CLI](https://cli.github.com/) oraz dostępu do sieci.
 Najpierw zaloguj się na konto, na którym ma powstać repozytorium:
 
 ```bash
-gh auth login
-python3 scripts/publish_github.py
+gh auth login --hostname github.com --git-protocol https --scopes workflow
+python3 scripts/publish_github.py --update
 ```
 
 Na Windowsie druga komenda to `py -3 scripts\publish_github.py`.
-Domyślna nazwa repozytorium to `badappleterminal`; widoczność jest **publiczna**.
+Domyślna nazwa repozytorium to `badappleterminal`; nowo tworzone repo jest **publiczne**.
 Opcjonalnie: `--owner TWOJ_LOGIN --name INNA_NAZWA`.
-Skrypt sprawdza media, kopiuje wyłącznie pliki projektu, tworzy commit w katalogu
-tymczasowym i publikuje go. Nie wymaga istniejącego lokalnego `.git`.
-Gdy repozytorium już istnieje, przerywa bez zmieniania jego zawartości.
+Skrypt sprawdza media i publikuje kod, instrukcje, dodatek GNOME oraz wszystkie
+klatki i MP3. Obsługuje trzy przypadki:
+
+- repozytorium nie istnieje — tworzy publiczne repozytorium i wysyła pliki;
+- repozytorium istnieje, ale jest puste — wgrywa pierwszy commit;
+- repozytorium ma już commity — `--update` pobiera jego historię i dodaje zwykły
+  następny commit, zachowując pliki spoza projektu. Bez `--update` skrypt przerywa.
+
+Publikacja używa HTTPS i zalogowanego GitHub CLI. Nie wymaga lokalnego `.git`
+i nie wykonuje wymuszonego wysyłania (`force push`). Istniejące prywatne repozytorium
+zachowuje swoją widoczność. Jeżeli GitHub odrzuci zmianę workflow z powodu zakresu
+tokena, wykonaj `gh auth refresh -h github.com -s workflow` i ponów publikację.
 
 Na Linuksie instalację do `~/.local`, dodanie `PATH` do `~/.bashrc` i publikację
 można wykonać jednym skryptem:
 
 ```bash
-bash finish-linux.sh
+bash finish-linux.sh --update
 ```
 
-Jeżeli wysyłanie nie powiedzie się po utworzeniu repozytorium, sprawdź stan na
-GitHubie. Ponowne uruchomienie skryptu nie nadpisze istniejącego repozytorium.
+Jeśli publikacja się nie powiedzie, przygotowane pliki i commit pozostają
+w podanym katalogu `dist/publish-*`. Po poprawieniu połączenia lub autoryzacji
+uruchom ten sam skrypt z `--update` ponownie.
 
 ## Testy i instalacja przez pip
 
@@ -215,6 +272,10 @@ pip install .
 FFmpeg i emulator terminala nadal są osobnymi zależnościami systemowymi.
 
 ## Usuwanie
+
+GNOME: wyłącz dodatek poleceniem
+`gnome-extensions disable badapple-maximize@badappleterminal`, a potem usuń jego
+katalog z `~/.local/share/gnome-shell/extensions/`.
 
 Linux: usuń `~/.local/share/badappleterminal`, `~/.local/bin/badapple` i
 `~/.local/badapple-activate.sh`. Windows: usuń `%LOCALAPPDATA%\BadAppleTerminal`

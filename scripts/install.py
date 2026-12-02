@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", type=Path, help="alternatywny katalog instalacji")
     parser.add_argument("--no-path", action="store_true", help="Windows: nie zmieniaj PATH uzytkownika")
+    parser.add_argument("--skip-gnome-extension", action="store_true", help="pomin dodatek GNOME Wayland")
     args = parser.parse_args()
     if sys.version_info < (3, 10):
         parser.error("Wymagany Python 3.10 lub nowszy.")
@@ -76,6 +77,15 @@ def main():
         print(f"Zainstalowano: {launcher}")
         print(f"W obecnym terminalu wykonaj: source {shlex.quote(str(activation))}")
     print(f"Media w pakiecie: {metadata['frame_count']} klatek i pelna sciezka MP3.")
+    if (not windows and not args.prefix and not args.skip_gnome_extension and
+            os.environ.get("WAYLAND_DISPLAY") and
+            "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper()):
+        from badapple.gnome import install_extension
+        try:
+            install_extension()
+        except (OSError, RuntimeError, ValueError) as error:
+            print(f"Odtwarzacz zainstalowany. Dodatek GNOME: {error}", file=sys.stderr)
+            print("Aby ponowic instalacje dodatku: badapple --setup-gnome", file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,8 @@
+{
+  "uuid": "badapple-maximize@badappleterminal",
+  "name": "Bad Apple — maximize terminal",
+  "description": "Maximize the terminal running Bad Apple on its current monitor, keeping window decorations.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 1,
+  "url": "https://github.com/timmiskiewicz-lab/badappleterminal"
+}

@@ -13,7 +13,8 @@ from unittest.mock import patch
 
 from badapple.audio import AudioPlayer, parse_clock
 from badapple.media import DEFAULT_ASSETS, fit_size, load_movie, render_frame
-from badapple.terminal import fullscreen_command
+from badapple.cli import main
+from badapple.terminal import CurrentWindowMaximize, _terminal_window, new_window_command
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -87,22 +88,40 @@ class AudioTests(unittest.TestCase):
 
 
 class LauncherTests(unittest.TestCase):
+    def test_default_playback_uses_current_terminal(self):
+        with patch("badapple.cli.load_movie", return_value=({}, b"")), \
+             patch("badapple.cli.CurrentWindowMaximize"), \
+             patch("badapple.cli.play") as play, \
+             patch("badapple.cli.launch_new_window") as launch:
+            self.assertEqual(main(["--mute"]), 0)
+        play.assert_called_once()
+        launch.assert_not_called()
+
+    def test_new_window_requires_explicit_option(self):
+        with patch("badapple.cli.load_movie", return_value=({}, b"")), \
+             patch("badapple.cli.play") as play, \
+             patch("badapple.cli.launch_new_window", return_value=0) as launch:
+            self.assertEqual(main(["--mute", "--new-window"]), 0)
+        launch.assert_called_once()
+        play.assert_not_called()
+
     @unittest.skipIf(os.name == "nt", "Linux launcher")
-    def test_linux_fullscreen_and_argument_boundaries(self):
+    def test_linux_maximized_window_and_argument_boundaries(self):
         with patch.dict(os.environ, {"DISPLAY": ":test"}), patch(
             "badapple.terminal.shutil.which", side_effect=lambda name: "/bin/xterm" if name == "xterm" else None
         ):
-            command = fullscreen_command(["--assets", "/path with spaces/assets"])
-        self.assertIn("-fullscreen", command)
-        self.assertIn("--no-fullscreen", command)
+            command = new_window_command(["--assets", "/path with spaces/assets"])
+        self.assertIn("-maximized", command)
+        self.assertNotIn("-fullscreen", command)
+        self.assertNotIn("--new-window", command)
         self.assertEqual(command[-1], "/path with spaces/assets")
 
     @unittest.skipUnless(os.name == "nt", "Windows launcher")
-    def test_windows_requests_new_fullscreen_window(self):
+    def test_windows_requests_new_maximized_window(self):
         with patch("badapple.terminal.shutil.which", return_value=r"C:\Windows\wt.exe"):
-            command = fullscreen_command(["--mute"])
-        self.assertEqual(command[1:5], ["-w", "new", "-F", "new-tab"])
-        self.assertIn("--no-fullscreen", command)
+            command = new_window_command(["--mute"])
+        self.assertEqual(command[1:5], ["-w", "new", "-M", "new-tab"])
+        self.assertNotIn("--new-window", command)
 
     @unittest.skipUnless(shutil.which("ffplay"), "ffplay not installed")
     def test_installation_runs_from_a_path_with_spaces(self):
@@ -120,17 +139,64 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("6572", result.stdout)
 
 
+@unittest.skipIf(os.name == "nt", "X11 window integration")
+class CurrentWindowTests(unittest.TestCase):
+    def test_existing_maximization_is_preserved(self):
+        with patch.dict(os.environ, {"DISPLAY": ":test", "WINDOWID": "123"}, clear=True), \
+             patch("badapple.terminal.sys.stdout.isatty", return_value=True), \
+             patch("badapple.terminal.shutil.which", return_value="/bin/tool"), \
+             patch("badapple.terminal._window_command", return_value="_NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_MAXIMIZED_HORZ") as run:
+            with CurrentWindowMaximize():
+                pass
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[0], ["xprop", "-id", "123", "_NET_WM_STATE"])
+
+    def test_same_window_stays_maximized_even_on_playback_error(self):
+        calls = []
+        def run(arguments):
+            calls.append(arguments)
+            return "_NET_WM_STATE(ATOM) = " if arguments[0] == "xprop" else ""
+        with patch.dict(os.environ, {"DISPLAY": ":test", "WINDOWID": "123"}, clear=True), \
+             patch("badapple.terminal.sys.stdout.isatty", return_value=True), \
+             patch("badapple.terminal.shutil.which", return_value="/bin/tool"), \
+             patch("badapple.terminal._window_command", side_effect=run):
+            with self.assertRaises(RuntimeError):
+                with CurrentWindowMaximize():
+                    os.environ["WINDOWID"] = "999"  # Focus/context changes must not retarget cleanup.
+                    raise RuntimeError("playback error")
+        self.assertEqual(calls[-1], ["wmctrl", "-ir", "123", "-b", "add,maximized_vert,maximized_horz"])
+        self.assertEqual(len(calls), 2)
+
+    def test_unrelated_focused_app_is_not_targeted(self):
+        with patch.dict(os.environ, {}, clear=True), \
+             patch("badapple.terminal._window_command", side_effect=[
+                 "_NET_ACTIVE_WINDOW(WINDOW): window id # 0xabc", "_NET_WM_PID(CARDINAL) = 99999"]), \
+             patch("badapple.terminal._ancestor_pids", return_value={1, 200, 201}):
+            self.assertIsNone(_terminal_window())
+
+    def test_no_maximize_option_does_not_change_window(self):
+        with patch("badapple.terminal._window_command") as run:
+            with CurrentWindowMaximize(enabled=False):
+                pass
+        run.assert_not_called()
+
+
 @unittest.skipIf(os.name == "nt", "POSIX PTY tests")
 class TerminalIntegrationTests(unittest.TestCase):
-    def run_in_pty(self, arguments, quit_key=None, audio_driver="dummy"):
+    def run_in_pty(self, arguments, quit_key=None, audio_driver="dummy", default_window=False):
         import pty
         import select
         import termios
         master, slave = pty.openpty()
         before = termios.tcgetattr(slave)
-        process = subprocess.Popen([sys.executable, "-m", "badapple", "--no-fullscreen", *arguments],
+        environment = dict(os.environ, SDL_AUDIODRIVER=audio_driver)
+        if default_window:
+            for name in ("DISPLAY", "WAYLAND_DISPLAY", "WINDOWID"):
+                environment.pop(name, None)
+        window_arguments = [] if default_window else ["--no-fullscreen"]
+        process = subprocess.Popen([sys.executable, "-m", "badapple", *window_arguments, *arguments],
                                    cwd=ROOT, stdin=slave, stdout=slave, stderr=slave,
-                                   env=dict(os.environ, SDL_AUDIODRIVER=audio_driver))
+                                   env=environment)
         output = bytearray()
         deadline = time.monotonic() + 15
         sent = False
@@ -157,6 +223,11 @@ class TerminalIntegrationTests(unittest.TestCase):
     def test_timed_playback_restores_terminal(self):
         code, output = self.run_in_pty(["--mute", "--seconds", "0.3"])
         self.assertEqual(code, 0, output[-1000:])
+
+    def test_default_playback_stays_in_original_pty_without_a_desktop(self):
+        code, output = self.run_in_pty(["--mute", "--seconds", "0.2"], default_window=True)
+        self.assertEqual(code, 0, output[-1000:])
+        self.assertIn(b"\x1b[1;", output)
 
     def test_q_stops_playback(self):
         code, output = self.run_in_pty(["--mute"], quit_key=b"q")

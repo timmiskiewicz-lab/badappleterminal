@@ -14,7 +14,7 @@ if ! command -v gh >/dev/null; then
     exit 1
 fi
 if ! gh auth status >/dev/null 2>&1; then
-    gh auth login --hostname github.com --git-protocol https --web
+    gh auth login --hostname github.com --git-protocol https --web --scopes workflow
 fi
 python3 "$project_root/scripts/publish_github.py" "$@"
 echo 'Gotowe. Otworz nowy terminal albo wykonaj: source "$HOME/.local/badapple-activate.sh"'

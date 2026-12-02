@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from .audio import AudioPlayer
 from .media import DEFAULT_ASSETS, load_movie, render_frame
-from .terminal import Terminal, launch_fullscreen
+from .terminal import CurrentWindowMaximize, Terminal, launch_new_window
 
 
 def play(metadata, frames, assets, args):
@@ -66,7 +66,10 @@ def play(metadata, frames, assets, args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Bad Apple: pelna animacja ASCII z muzyka. Q / Esc / Ctrl+C: wyjscie.")
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("--no-fullscreen", action="store_true", help="odtwarzaj w obecnym terminalu")
+    window_mode = parser.add_mutually_exclusive_group()
+    window_mode.add_argument("--no-maximize", "--no-fullscreen", dest="no_maximize", action="store_true", help="nie maksymalizuj biezacego okna")
+    window_mode.add_argument("--new-window", action="store_true", help="otworz osobne zmaksymalizowane okno")
+    parser.add_argument("--setup-gnome", action="store_true", help="zainstaluj dodatek maksymalizacji GNOME Wayland")
     parser.add_argument("--mute", action="store_true", help="odtwarzaj bez dzwieku")
     parser.add_argument("--volume", type=int, default=80, help="glosnosc 0-100 (domyslnie 80)")
     parser.add_argument("--offset", type=float, default=0, help="korekta obrazu w sekundach; dodatnia przyspiesza obraz")
@@ -81,6 +84,10 @@ def main(argv=None):
         parser.error("--seconds musi byc dodatnia skonczona liczba; --offset musi byc skonczona liczba")
     assets = args.assets.resolve()
     try:
+        if args.setup_gnome:
+            from .gnome import install_extension
+            install_extension()
+            return 0
         metadata, frames = load_movie(assets)
         if not args.mute and not shutil.which("ffplay"):
             raise RuntimeError("Brak ffplay. Zainstaluj FFmpeg wedlug README.md.")
@@ -89,13 +96,13 @@ def main(argv=None):
                   f"{metadata['duration']:.3f} s; ASCII i MP3: sumy SHA-256 poprawne.")
             print(f"ffplay: {shutil.which('ffplay') or 'brak (tryb --mute)'}")
             return 0
-        if not args.no_fullscreen:
+        if args.new_window:
             child_args = ["--assets", str(assets), "--volume", str(args.volume), "--offset", str(args.offset)]
             if args.mute:
                 child_args.append("--mute")
             if args.seconds is not None:
                 child_args.extend(["--seconds", str(args.seconds)])
-            result = launch_fullscreen(child_args)
+            result = launch_new_window(child_args)
             if result is not None:
                 return result
         # Ensure terminal and audio cleanup on window closure or termination.
@@ -104,7 +111,8 @@ def main(argv=None):
         for name in ("SIGTERM", "SIGHUP"):
             if hasattr(signal, name):
                 signal.signal(getattr(signal, name), interrupted)
-        play(metadata, frames, assets, args)
+        with CurrentWindowMaximize(enabled=not args.no_maximize):
+            play(metadata, frames, assets, args)
         return 0
     except KeyboardInterrupt:
         return 130
