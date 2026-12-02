@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "badappleterminal"
+version = "1.0.0"
+description = "Full-length Bad Apple ASCII animation with synchronized music"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT (code only; see MEDIA.md for bundled media)"}
+dependencies = []
+
+[project.scripts]
+badapple = "badapple.cli:main"
+
+[tool.setuptools]
+packages = ["badapple"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+badapple = ["assets/*.gz", "assets/*.mp3", "assets/*.mp4", "assets/*.json"]
+
+[tool.setuptools.data-files]
+"share/doc/badappleterminal" = ["MEDIA.md"]

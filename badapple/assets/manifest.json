@@ -1,0 +1,17 @@
+{
+  "format": "badapple-ascii-v1",
+  "width": 200,
+  "height": 75,
+  "fps": 30,
+  "frame_count": 6572,
+  "duration": 219.094,
+  "image_aspect": 1.3333333333333333,
+  "character_aspect": 0.5,
+  "ramp": " .:-=+*#%@",
+  "source_sha256": "b5e5c16bfa1878d2380e888c21b4c614045de67e0b0910296bdf7586691c90ef",
+  "sha256": {
+    "frames.gz": "96134688ec36ed53f7021d794591ed6cd85bf971ada8cd9830b3c4cd67ceae92",
+    "audio.mp3": "308ef4a9fb9b344a76b6d4bfaf8b4561e03c1c649d0011ec9652f8e60dad9850",
+    "video.mp4": "5b049f050cb408bc0c5f36fdb52923ed89a4ff2f9aadd573188ce6d38b6548c1"
+  }
+}
